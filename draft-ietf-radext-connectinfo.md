@@ -1,8 +1,8 @@
 ---
 title: A syntax for the RADIUS Connect-Info attribute used in Wi-Fi networks
 abbrev: Connect-Info
-docname: draft-ietf-radext-connectinfo-02
-date: 2026-11-02
+docname: draft-ietf-radext-connectinfo-03
+date: 2026-12-15
 category: info
 submissiontype: IETF
 
@@ -46,7 +46,7 @@ contributor:
 -
   ins: S. Gundavelli
   name: Sri Gundavelli
-  organization: Ameriband
+  organization: Nokia
   code: 95135
   country: US
   email: sri.ietf@gmail.com
@@ -64,12 +64,12 @@ contributor:
 -
   ins: M. Sym
   name: Michael Sym
-  organization: Single Digits
-  street: 4 Bedford Farms Drive, Suite 210
-  city: Bedford
-  code: 03110
+  organization: Allbridge
+  street: 2710 Wycliff Rd #200
+  city: Raleigh
+  code: 27607
   country: US
-  email: msym@singledigits.com
+  email: msym@allbridge.com
 
 -
   ins: B. Bullock
@@ -90,12 +90,13 @@ contributor:
 normative:
   RFC2119:
   RFC8174:
-  RFC6973:
 
 informative:
+  I-D.ietf-radext-protocol-error:
   RFC2869:
   RFC5234:
   RFC6158:
+  RFC6973:
   IEEE80211:
     title: Wireless LAN Medium Access Control (MAC) and Physical Layer (PHY) Specifications
     target: https://standards.ieee.org/ieee/802.11/10548/
@@ -189,15 +190,27 @@ including those in the RADIUS Accounting-Request messages received from the same
 NAS, still other systems may decide to algorithmically combine the parameters
 into a new metric used when making authorization decisions.
 
-The examples in {{ci-example1}} and {{ci-example2}} together with the recommendation
-in {{RFC2869}} are representations of complex data types, as described in
-{{Section 3.2.3 of RFC6158}}. Whereas {{Section 3.2.4 of RFC6158}} discourages
-the use of complex data types where viable alternatives are available, it is
-argued that the present document does not introduce a new complex data type,
-rather defines and extends the syntax widely used in existing implementations of
-the Connect-Info attribute that currently encode information using a complex
-data type.
+The Connect-Info attribute was defined in {{RFC2869}}, well before
+{{RFC6158}} was published. The examples in {{ci-example1}} and
+{{ci-example2}}, together with the recommendation in {{RFC2869}}, show
+that existing implementations already encode information in it as a
+complex data type, as described in {{Section 3.2.3 of RFC6158}}.
+{{Section 3.2.4 of RFC6158}} discourages the use of complex data types
+where viable alternatives are available, but this document does not
+introduce a new complex data type. It defines and extends the syntax
+already used in those implementations.
 
+Support for the syntax defined in this document is optional. A RADIUS client
+that does not implement it continues to send Connect-Info text as permitted by
+{{RFC2869}} or as defined by its existing vendor behavior, and a RADIUS server
+that does not implement it continues to treat the Connect-Info attribute as
+an opaque string.
+
+The requirements in this document apply only to an implementation that
+generates Connect-Info text using this syntax, or that interprets the
+Connect-Info attribute according to it. Interoperability between an
+implementing and a non-implementing peer is expected to degrade gracefully, as
+described in {{Processing}}.
 
 Requirements Language          {#Requirements}
 -----------
@@ -243,7 +256,8 @@ The dynamic performance metrics linked to a specific IEEE 802.11 connection are:
 In addition to these performance metrics, the Connect-Info attribute can signal
 the operational context of an IEEE 802.11 connection, including:
 
-* the Wi-Fi global operating class associated with the connection, as defined in {{IEEE80211}}.
+* the Wi-Fi global operating class associated with the connection, as defined in {{IEEE80211}},
+together with the primary 20 MHz channel number of the connection.
 
 While not uniquely associated with a single IEEE 802.11 connection, {{intro}} describes
 legacy implementations which include generic parameters concerning the configuration
@@ -251,17 +265,22 @@ of the Wi-Fi network signaled in the Connect-Info attribute. These legacy parame
 
 * the maximum Wi-Fi transmit rate,
 * the Wi-Fi amendment {{IEEE80211}}, and
-* the Wi-Fi channel number.
+* the Wi-Fi (primary 20 MHz) channel number.
 
 ABNF syntax for Connect-Info {#abnf}
 ===============
 
 The Augmented Backus-Naur form (ABNF) is a syntax for specifications
 defined in {{RFC5234}}. The ABNF syntax for the text of the Connect-Info
-attribute used with Wi-Fi networks is shown below. This syntax encompasses
-current vendor implementations, including parameter ordering, while supporting
-optional enhancements to support sharing of new parameters.
+attribute used with Wi-Fi networks is shown below. This syntax is compatible
+with current vendor implementations, including parameter ordering, while
+allowing optional enhancements for sharing new parameters.
 
+As specified in Section 2.3 of {{RFC5234}}, literal strings
+in the ABNF defined in {{figabnf}} are case-insensitive. Receivers MUST therefore match keys, 
+unit strings, amendment identifiers, aggregation algorithm names and time 
+units case-insensitively (e.g., rssi:, Rssi: and RSSI: are equivalent). 
+Senders SHOULD use the exact case shown in this document.
 
 ~~~~~~~~~~
 
@@ -283,20 +302,23 @@ legacyAttributes  =  1*SP MAXSPEED " Mbps" DELIMITER WIFIAMENDMENT
             ; together with Wi-Fi 802.11 amendment information
 
 legacyChannelNum  = "Channel:" *SP CHANNUM
-            ; An optional 802.11 channel number
+            ; An optional 802.11 channel number representing the
+            ; primary 20 MHz channel of the BSS.
 
 ;---------------------------------------------------------------------
 ; keyValueAttributes - attributes linked to a specific connection;
 ;---------------------------------------------------------------------
 
-keyValueAttribute =  "RSSI:" *SP SS ["(" AGGR ")"]
+keyValueAttribute =  "RSSI:" *SP RSSI-VALUE ["(" AGGR ")"]
             ; The value of Station RSSI in dBm and optionally the
-            ; aggregation technique use for reporting a value derived
+            ; aggregation technique used for reporting a value derived
             ; from multiple measurements
+            ; When operating with multiple links, the reported RSSI
+            ; corresponds to the link with the highest RSSI.
 
 keyValueAttribute =/ "TxBitRate:" *SP RATE ["(" AGGR ")"]
             ; The AP to device transmission rate in Mbps and
-            ; optionally the aggregation technique use for
+            ; optionally the aggregation technique used for
             ; reporting a value derived from multiple measurements.
             ; When operating with multiple links, the reported
             ; transmission rate corresponds to the aggregate across
@@ -304,7 +326,7 @@ keyValueAttribute =/ "TxBitRate:" *SP RATE ["(" AGGR ")"]
 
 keyValueAttribute =/ "RxBitRate:" *SP RATE ["(" AGGR ")"]
             ; The device to AP transmission rate in Mbps and
-            ; optionally the aggregation technique use for
+            ; optionally the aggregation technique used for
             ; reporting a value derived from multiple measurements.
             ; When operating with multiple links, the reported
             ; reception rate corresponds to the aggregate across
@@ -312,35 +334,61 @@ keyValueAttribute =/ "RxBitRate:" *SP RATE ["(" AGGR ")"]
 
 keyValueAttribute =/ "FrameLoss:" *SP PCT ["(" AGGR ")"]
             ; The AP to device 802.11 frame loss rate experienced,
-            ; encoded as an integer percentage and optionally the
-            ; aggregation technique use for reporting a value derived
-            ; from multiple measurements.
+            ; calculated as the number of frames that the AP gave
+            ; up on without an acknowledgement (retry limit or
+            ; lifetime), divided by all frames sent, encoded as an
+            ; integer percentage and optionally the aggregation
+            ; technique used for reporting a value derived from
+            ; multiple measurements.
             ; When operating with multiple links, the reported
             ; frame loss rate corresponds to the aggregate across
             ; all links.
 
 keyValueAttribute =/ "FrameRetry:" *SP PCT ["(" AGGR ")"]
             ; The AP to device 802.11 frame retry rate experienced,
+            ; calculated as the number of frames delivered after
+            ; one or more retransmissions, divided by all frames sent,
             ; encoded as an integer percentage and optionally the
-            ; aggregation technique use for reporting a value derived
+            ; aggregation technique used for reporting a value derived
             ; from multiple measurements.
             ; When operating with multiple links, the reported
             ; frame retry rate corresponds to the aggregate across
             ; all links.
 
-keyValueAttribute =/ "Global-OC:" *SP GOC ["(Link-ID:" LINKID ")"]  
+keyValueAttribute =/ "RxFrameRetry:" *SP PCT ["(" AGGR ")"]
+            ; The device to AP 802.11 frame retry rate experienced,
+            ; calculated as the number of frames received from the
+            ; device with the Retry bit set, divided by all frames
+            ; received from the device, encoded as an integer
+            ; percentage and optionally the aggregation technique
+            ; used for reporting a value derived from multiple
+            ; measurements.
+            ; When operating with multiple links, the reported
+            ; frame retry rate corresponds to the aggregate across
+            ; all links.
+
+keyValueAttribute =/ "Global-OC:" *SP GOC ["(Channel:" *SP CHANNUM ")"]
             ; Wi-Fi Global Operating Class as defined in IEEE 802.11
-            ; Annex E and an optional Link-ID used for multiple links
-            ; where LINKID identifies the corresponding link using
-            ; the IEEE 802.11 Link ID.
+            ; Annex E.
+            ; When operating with multiple links, the optional
+            ; Channel parameter is the primary 20 MHz channel number
+            ; of the link (not the channel-set value in Annex E,
+            ; which for wide classes is a center frequency index).
+            ; The operating class and channel together identify the
+            ; link.
 
 ;---------------------------------------------------------------------
 ; keyValueAttributes - extensibility syntax.
 ;
 ; This syntax enables the syntax to be extended in the future.
+; This extensibility syntax is only for keys NOT defined in this
+; document. Keys defined in this document (including "Channel")
+; are reserved, are matched case-insensitively, and MUST be
+; parsed using their own rules above, never by this rule.
 ;---------------------------------------------------------------------
 
-keyValueAttribute =/ 1*NO-DELIM-COLON ":"  *SP 1*NO-DELIM-COLON
+keyValueAttribute =/ 1*NO-DELIM-SPECIAL ":"  *SP 1*NO-DELIM-SPECIAL
+                     ["(" AGGR ")"]
             ; Syntax permitting extensibility
 
 ;---------------------------------------------------------------------
@@ -386,15 +434,19 @@ CHANNUM          =  NZDIGIT / (NZDIGIT DIGIT) / ("1" DIGIT DIGIT) /
 ; Definitions for connection orientated attributes
 ;---------------------------------------------------------------------
 
-SS               =  ["-"] (DIGIT / (NZDIGIT DIGIT) / ("1" DIGIT DIGIT))
-            ; Value of received signal strength expressed in dBm
-            ; To accommodate different legacy implementations, both 41
-            ; and -41 represent -41 dBm
+RSSI-VALUE       =  ["-"] (NZDIGIT / (NZDIGIT DIGIT) /
+                    ("1" DIGIT DIGIT))
+            ; An integer number representing the value of received
+            ; signal strength expressed in dBm, in the range -199 to
+            ; -1, with no leading zeros.
+            ; To accommodate different legacy vendor implementations,
+            ; both 41 and -41 represent -41 dBm.
 
 RATE             =  (DIGIT / (NZDIGIT DIGIT) / (NZDIGIT DIGIT DIGIT) /
                     (NZDIGIT DIGIT DIGIT DIGIT) /
                     (NZDIGIT DIGIT DIGIT DIGIT  DIGIT)) ["." DIGIT]
-            ; A transmit or receive rate in Mbps
+            ; A transmit or receive rate in Mbps, in the range 0.0 to
+            ; 99999.9 Mbps 
 
 GOC              =  NZDIGIT / (NZDIGIT DIGIT) / ("1" DIGIT DIGIT) /
                     ("2" U4DIGIT DIGIT) / ("25" U5DIGIT )
@@ -403,82 +455,157 @@ GOC              =  NZDIGIT / (NZDIGIT DIGIT) / ("1" DIGIT DIGIT) /
 PCT              =  DIGIT / (NZDIGIT DIGIT) / "100"
             ; Percentage (0 - 100)
 
-AGGR             =  ALGO SP ( WINDOW / (WEIGHT ["-" SAMPLE]) )
+AGGR             =  WINDOW-AGGR / EXP-AGGR
             ; How multiple measurements are combined into a single
-            ; reported value
+            ; reported value. When AGGR is absent, the reported value
+            ; corresponds to a single measurement value.
 
-ALGO             =  "MIN" / "MAX" / ("AVG" "-" VARIANT ) / "ACC"
-            ; The algorithm used for combining multiple samples:
-            ; MIN = minimum value over window
-            ; MAX = maximum value over window
-            ; AVG = average value over window or exponent
-            ; ACC = accumulated ratio over window, corresponding to
-            ; ( num[N] - num[1]) / ( denom[N] - denom[1] )
-            ; and where ACC only applies to loss and retry rates
+WINDOW-AGGR      =  WINDOW-ALGO SP WINDOW
+            ; How multiple time windowed measurements are combined
+            ; into a single reported value
 
-VARIANT          =  "LIN" / "EXP"
-            ; LIN = linear (arithmetic mean) average calculation
-            ; EXP = exponential weighted average calculation
+EXP-AGGR         = "AVG-EXP" SP WEIGHT ["-" SAMPLE]
+            ; How exponentially weighted average measurements are
+            ; combined into a single reported value
 
-WINDOW           =  (DIGIT / (NZDIGIT DIGIT) / (NZDIGIT DIGIT DIGIT) )
-                    TIMEUNIT
-            ; The time window over which the algorithm operates,
-            ; measured in units of TIMEUNIT
+WINDOW-ALGO      =  "MIN" / "MAX" / "AVG-LIN" / "ACC"
+             ; The algorithm used for combining multiple samples
+             ; over a time window:
+             ; MIN = minimum value over window
+             ; MAX = maximum value over window
+             ; AVG-LIN = linear (arithmetic mean) average over window
+             ; ACC = accumulated ratio over window, corresponding to
+             ; ( num[N] - num[1]) / ( denom[N] - denom[1] )
+             ; and where ACC only applies to loss and retry rates
+
+WINDOW           =  ( NZDIGIT / ( NZDIGIT DIGIT ) / 
+                    ( NZDIGIT DIGIT DIGIT ) ) TIMEUNIT
+            ; A time window over which the algorithm operates, in the
+            ; range 1 to 999, measured in units of TIMEUNIT
 
 WEIGHT           =  NZDIGIT
             ; The weighting of the AVG-EXP algorithm, where the
             ; exponential weight is 2^WEIGHT
 
-SAMPLE           = (DIGIT / (NZDIGIT DIGIT) / (NZDIGIT DIGIT DIGIT) /
+SAMPLE           = (NZDIGIT / (NZDIGIT DIGIT)/(NZDIGIT DIGIT DIGIT) /
                    (NZDIGIT DIGIT DIGIT DIGIT) )
-            ; The sample period in milliseconds used in the
-            ; exponential moving average
+            ; The sample period in milliseconds, in the range 1 to 9999
+            ; used in the exponential moving average
 
 TIMEUNIT         =  "S" / "M"
             ; S = units of seconds, M = units of minutes
 
-LINKID           = DIGIT / ("1" U5DIGIT)
-            ; IEEE 802.11be Link ID: 0-15
-
-DELIMITER        =  SLASH / 1*SP
+DELIMITER        =  SLASH-DELIM / 1*SP
             ; existing vendor delimiters
 
-NO-DELIM-COLON   = %x21-2e / %x30-39 / %x3b-7e
+NO-DELIM-SPECIAL = %x21-27 / %x2a-2e / %x30-39 / %x3b-7e
             ; any characters excluding delimiters - space (0x20) and
-            ; slash (0x2f) - as well as colon (0x3a)
+            ; slash (0x2f) - as well as colon (0x3a), left parenthesis
+            ; (0x28) and right parenthesis (0x29)
 
-SP               =  %x20
-SLASH            =  *SP %x2F *SP
 
-DIGIT            =  %x30-39 ; 0-9
+SLASH-DELIM      =  *SP %x2F *SP
+
 NZDIGIT          =  %x31-39 ; 1-9
 U4DIGIT          =  %x30-34 ; 0-4 (up to 4)
 U5DIGIT          =  %x30-35 ; 0-5 (up to 5)
+            ; DIGIT and SP are core rules from RFC 5234, Appendix B.1.
 
 ~~~~~~~~~~
 {: #figabnf title="ABNF definition for encoding of Connect-Info text field"}
+
+The aggregation parameter (AGGR) is optional for the RSSI, TxBitRate,
+RxBitRate, FrameLoss, FrameRetry and RxFrameRetry key-value attributes. 
+When it is absent, the reported value is a single measurement, typically 
+the most recent value available to the sender, and no aggregation over 
+multiple measurements is indicated. The measurement interval or averaging 
+method for such a value is not specified. 
+
+The last alternative of keyValueAttribute is intended only for keys that are
+not defined in this document. The keys defined in this document (Channel,
+RSSI, TxBitRate, RxBitRate, FrameLoss, FrameRetry, RxFrameRetry and Global-OC) 
+are reserved, and keys defined by future specifications extend this set.
+
+A key-value attribute whose key matches a reserved key (including 
+case-insensitive matches) MUST be parsed using the rule
+defined for that key. If its value does not match that rule, the key-value
+attribute is invalid. It MUST NOT be accepted under the extensibility
+alternative, and a receiver handles it as described in {{Processing}}.
+
+RADIUS clients MUST NOT generate such an attribute. For example, "RSSI:200",
+"Channel:250", "FrameLoss:101" and "Global-OC:256" are invalid, although each
+matches the extensibility alternative in isolation.
 
 Encoding Recommendations
 ==================
 
 Example encodings using the ABNF definition are illustrated in {{ci-example3}}
-and {{ci-example4}}. These illustrate that the metrics can be signaled while
-keeping the attribute size below 253 bytes.
+and {{ci-example4}}.
 
-If a RADIUS session is associated with a station operating using Multi-Link
-Operation (MLO), the Connect-Info attribute MAY include multiple instances of
-the Global-OC key-value attribute, corresponding to each operational link.
+The Value field of a RADIUS attribute is limited to 253 octets. Because the
+ABNF in {{abnf}} permits repeated and extension key-value attributes, not
+every string it accepts fits within that limit. An implementation that
+generates Connect-Info text using the syntax in this document follows these
+rules:
+
+* The generated text MUST NOT exceed 253 octets.
+
+* Implementations MUST NOT truncate the text to meet this limit. If the
+  complete set of parameters does not fit, the implementation MUST instead omit
+  one or more complete optional key-value attributes, so that the resulting
+  text still conforms to the ABNF.
+
+* The text MUST be carried in a single Connect-Info attribute, and MUST NOT be
+  fragmented across multiple Connect-Info attributes. In an Access-Request,
+  which carries at most one Connect-Info attribute, this is the only instance.
+  In an Accounting-Request, which MAY carry multiple Connect-Info attributes
+  ({{RFC2869}}), the text defined in this document SHOULD be carried in the
+  first Connect-Info attribute in the packet, consistent with the
+  recommendation in {{RFC2869}}. A receiver MUST NOT concatenate the contents of
+  multiple Connect-Info attributes before parsing, and SHOULD process only the
+  first Connect-Info attribute using the syntax defined in this document.
+  The interpretation of any additional Connect-Info attributes is outside the
+  scope of this document.
+
+Multi-link operation
+--------------------
+
+A connection that uses IEEE 802.11be multi-link operation (MLO) can span
+several links, each with its own band, operating class and primary channel.
+When a sender reports a multi-link connection:
+
+* The legacy Channel value, if included, is the primary 20 MHz channel number
+  of the link on which the association was established (the association link).
+
+* One Global-OC key-value attribute SHOULD be included for each link in use,
+  and each SHOULD include the Channel parameter, which is the primary 20 MHz
+  channel number of that link. The operating class and Channel together
+  identify the link. The Global-OC attribute for the association link SHOULD
+  be first.
+
+* The RSSI value is reported as defined for RSSI in the ABNF. It
+  describes the link with the highest RSSI, which need not be the association
+  link. A receiver MUST NOT assume that the RSSI value and the legacy Channel
+  describe the same link.
+
+* The TxBitRate, RxBitRate, FrameLoss, FrameRetry and RxFrameRetry values
+  remain aggregates across all links.
+
+For a connection that uses a single link, Global-OC needs no Channel
+parameter.
+
+If the text would exceed 253 octets, Global-OC attributes for links other than
+the association link SHOULD be omitted first, starting from the last.  
 
 Access-Request {#access-request}
 --------------
 
 The inclusion of the above defined parameters in a Connect-Info attribute
-signaled in a RADIUS Access-Request message is restricted by the number of
-IEEE 802.11 frames over which the calculation are based. In such cases, the
-transmit bit rates, receive bit rates and RSSI level MAY correspond to the
-instantaneous value of the specific parameter. When signaling an instantaneous
-value, the "AGGR" definition SHOULD NOT be included in the reported Connect-Info
-attribute.
+signaled in a RADIUS Access-Request message can be restricted by the number of
+IEEE 802.11 frames over which the calculation are based, e.g., when included in
+the Access-Request that is triggered by an initial authentication, versus one triggered 
+by a re-authentication. The NAS SHOULD NOT include a TxBitRate or RxBitRate where
+the measured value is only derived from management and/or EAPOL frames. 
 
 ~~~~~~~~~~
 Connect-Info = "CONNECT 54.00 Mbps / 802.11n / Channel: 1 / RSSI: 53"
@@ -488,9 +615,9 @@ Connect-Info = "CONNECT 400.00 Mbps 802.11ac Channel:44 RSSI:50"
 Connect-Info = "CONNECT RSSI:56 TxBitRate:150.0 RxBitRate:150.0
                 Global-OC:116"
 
-Connect-Info = "CONNECT 400.00 Mbps 802.11ax RSSI:56 TxBitRate:150.0
-                RxBitRate:150.0 Global-OC:133(Link-ID:0)"
-
+Connect-Info = "CONNECT 400.00 Mbps 802.11be RSSI:56 TxBitRate:150.0
+                RxBitRate:150.0 Global-OC:115(Channel:36)
+                Global-OC:131(Channel:37)"
 ~~~~~~~~~~
 {: #ci-example3 title="Example encodings of Connect-Info attribute in RADIUS Access-Request message"}
 
@@ -500,26 +627,24 @@ Accounting-Request
 
 The inclusion of the  Connect-Info attribute signaled in a  RADIUS
 Accounting-Request with Acct-Status-Type set to Start, may be restricted by the
-number of IEEE 802.11 frames over which the calculation are based. In such
-cases, the transmit bit rates, receive bit rates and RSSI level MAY
-correspond to the instantaneous value of the specific parameter in which case
-the reporting with the "AGGR" definition SHOULD follow the rules introduced in
-{{access-request}}.
-
-In other cases, i.e., where the Connect-Info attribute is signaled in RADIUS
-Accounting-Request messages with Acct-Status-Type set to Interim-Update or Stop,
-the NAS SHOULD use multiple measurements when calculating the reported value:
+number of IEEE 802.11 frames over which the calculation are based. The NAS SHOULD 
+NOT include a TxBitRate or RxBitRate where the measured value is only derived from 
+management and/or EAPOL frames.  In other cases, i.e., where the Connect-Info 
+attribute is signaled in RADIUS Accounting-Request messages with Acct-Status-Type 
+set to Interim-Update or Stop, the NAS SHOULD combine multiple measurements into a 
+single reported value:
 
 * the reported transmit and receive bit rates SHOULD represent the maximum
 values experienced since the last time the connect-info was signaled, i.e. the
-"ALGO" term SHOULD be set to "MAX".
+algorithm SHOULD be set to "MAX".
 
 * the received signal strength indicator (RSSI) SHOULD represent the average
 RSSI value, where the average value calculated MAY be either a linear average or
-an exponential weighted average, i.e. the "ALGO" term SHOULD be set to "AVG".
+an exponential weighted average, i.e. the algorithm SHOULD be set to "AVG-LIN"
+or "AVG-EXP".
 
-* frame loss rate and frame retry rate SHOULD represent the accumulated ratio,
-i.e. the "ALGO" term SHOULD be set to "ACC".
+* frame loss rate and frame retry rate(s) SHOULD represent the accumulated ratio,
+i.e. the algorithm SHOULD be set to "ACC".
 
 ~~~~~~~~~~
 
@@ -528,17 +653,64 @@ Connect-Info = "CONNECT RSSI:56(AVG-LIN 10M) TxBitRate:150.0(MAX 10M)
 
 Connect-Info = "CONNECT 400.00 Mbps 802.11ac RSSI:56(AVG-LIN 600S)
                 TxBitRate:150.0(MAX 600S) RxBitRate:150.0(MAX 600S)
-                FrameLoss:3(ACC 60S) FrameRetry:6(ACC 60S)"
+                FrameLoss:3(ACC 60S) FrameRetry:6(ACC 60S)
+                RxFrameRetry:16(ACC 60S)"
 
 Connect-Info = "CONNECT TxBitRate:150.0(MAX 30S)
                 RxBitRate:120.5(MAX 30S) RSSI:-65(AVG-EXP 6-100)
                 FrameLoss:2(ACC 30S) FrameRetry:4(ACC 30S)
-                Global-OC:133(Link-ID:0)"
+                Global-OC:115(Channel:36) Global-OC:131(Channel:37)"
 
 ~~~~~~~~~~
 {: #ci-example4 title="Example encodings of Connect-Info attribute in RADIUS Accounting-Request message"}
 
+Processing of Connect-Info by the RADIUS Server {#Processing}
+===============================================
 
+A RADIUS server that interprets the Connect-Info attribute according to this
+document may receive text that does not conform to the ABNF in {{abnf}}.
+Causes include a defect in the sender, a defect in the receiver's own parser, an
+extension the receiver does not recognize, or a client that does not
+implement this syntax and sends other text. The Connect-Info
+attribute carries optional, informational metrics, and a failure to interpret
+it is not a reason to disrupt authentication, authorization or accounting.
+
+A RADIUS server receiving a Connect-Info attribute follows these rules:
+
+* The server SHOULD process each key-value attribute independently. A
+  key-value attribute that the server does not recognize, or that it cannot
+  parse, MUST be ignored, and processing continues with the remaining
+  key-value attributes.
+
+* If the attribute as a whole cannot be interpreted, for example because the
+  text does not begin with "CONNECT", the server MUST ignore the entire
+  attribute.
+
+* Ignored content MUST be treated as if it had not been received. The server
+  MAY retain the unparsed text as an opaque value for diagnostic logging. Any
+  such retention is subject to the privacy considerations in {{Privacy}}.
+
+* A failure to parse the attribute, or any part of it, MUST NOT in itself
+  cause the server to reject an Access-Request or to treat the request as an
+  authentication or authorization failure.
+
+* A failure to parse the attribute in an Accounting-Request MUST NOT prevent
+  the server from processing the accounting data in the request or from
+  acknowledging it.
+
+Because every metric defined in this document is optional, a RADIUS server
+SHOULD NOT make the presence of a particular metric a condition of access.
+How the server's policy treats a metric that is absent, or that was ignored
+under the rules above, is a matter of local policy and is outside the scope of
+this document.
+
+This document does not define a way for a RADIUS server to signal that an
+Access-Reject was caused by the connection conditions reported in Connect-Info,
+for example a transient period of poor signal quality. To the RADIUS client
+such a rejection is indistinguishable from a rejection for other reasons.
+The general problem of conveying the reason for, and the expected duration of,
+a rejection is discussed in {{I-D.ietf-radext-protocol-error}} and is out
+of scope for this document.
 
 Security Considerations {#Security}
 ==================
@@ -568,7 +740,7 @@ or movement of an end user relative to the access point. When correlated with
 other data, such as known access point locations, RSSI values may enable
 inference of a user's presence or proximity within a specific area. This
 constitutes a privacy risk in the sense of identifiability and correlation
-discussed in {{RFC6973}}', even though no directly identifying information
+discussed in {{RFC6973}}, even though no directly identifying information
 (e.g., MAC address, username) is itself carried in the attribute.
 
 The primary mitigations available to limit this risk are:
@@ -608,12 +780,12 @@ ANBF as well as examples, fixed modulation rate range to 1-12 in ABNF,
 clarified description of guard interval values, updated RATE ABNF to allow >
 9999 Mbps, and updated WINDOW ABNF to allow > 999 seconds
 *  02 - Correcting wrong fix applied to WINDOW and not SAMPLE in draft-01.
-Updating Sri's contact details.
+*  03 - Addressing WGLC comments.
 
 
 # Acknowledgements {#Acknowledgements}
 {: numbered="false"}
 
 The authors would like to thank all the members of the WBA's Access Network
-Metrics project team, as well as Iegor Sergieienkov, who have helped review and
-refine the Connect-Info syntax.
+Metrics project team, as well as Iegor Sergieienkov and Seb Adamski, who have 
+helped review and refine the Connect-Info syntax.
